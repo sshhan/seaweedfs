@@ -19,7 +19,11 @@ import (
 const (
 	// maxStartupMessageSize limits the startup handshake body to 10 KiB.
 	// Startup parameters (username, database, etc.) are always small.
-	maxStartupMessageSize = 10000
+	maxStartupMessageSize = 10 * 1024 // 10 KiB
+
+	// maxAuthMessageSize caps pre-authentication payloads (password/MD5) to 10 KiB.
+	// These messages are sent before authentication completes and should be tiny.
+	maxAuthMessageSize = 10 * 1024
 
 	// maxMessageSize limits runtime message bodies to 100 MiB to prevent OOM.
 	// PostgreSQL protocol allows up to 1 GiB per message in theory, but real
@@ -132,10 +136,7 @@ func (s *PostgreSQLServer) handleMessage(session *PostgreSQLSession) error {
 	// Process message based on type
 	switch msgType[0] {
 	case PG_MSG_QUERY:
-		query := ""
-		if len(msgBody) > 0 {
-			query = string(msgBody[:len(msgBody)-1]) // Remove null terminator
-		}
+		query := strings.TrimSuffix(string(msgBody), "\x00")
 		return s.handleSimpleQuery(session, query)
 	case PG_MSG_PARSE:
 		return s.handleParse(session, msgBody)

@@ -392,10 +392,12 @@ func (s *PostgreSQLServer) handleStartup(session *PostgreSQLSession) error {
 			return fmt.Errorf("failed to read message length during startup: %v", err)
 		}
 
-		if binary.BigEndian.Uint32(length) < 4 {
-			return fmt.Errorf("startup message too short: %d bytes", binary.BigEndian.Uint32(length))
+		msgTotalLen := binary.BigEndian.Uint32(length)
+		// Startup message must contain at least 4-byte protocol version: total >= 8
+		if msgTotalLen < 8 {
+			return fmt.Errorf("startup message too short: %d bytes", msgTotalLen)
 		}
-		msgLength := binary.BigEndian.Uint32(length) - 4
+		msgLength := msgTotalLen - 4
 		if msgLength > maxStartupMessageSize {
 			return fmt.Errorf("startup message too large: %d bytes", msgLength)
 		}
@@ -413,10 +415,7 @@ func (s *PostgreSQLServer) handleStartup(session *PostgreSQLSession) error {
 			return fmt.Errorf("failed to read startup message: %v", err)
 		}
 
-		// Parse protocol version
-		if msgLength < 4 {
-			return fmt.Errorf("startup message too short for protocol version: %d bytes", msgLength)
-		}
+		// Parse protocol version (msgTotalLen >= 8 guarantees msgLength >= 4)
 		protocolVersion := binary.BigEndian.Uint32(msg[0:4])
 
 		switch protocolVersion {
@@ -572,7 +571,7 @@ func (s *PostgreSQLServer) handlePasswordAuth(session *PostgreSQLSession) error 
 		return fmt.Errorf("password message too short: %d bytes", rawLength)
 	}
 	msgLength := rawLength - 4
-	if msgLength > maxMessageSize {
+	if msgLength > maxAuthMessageSize {
 		return fmt.Errorf("password message too large: %d bytes", msgLength)
 	}
 	password := make([]byte, msgLength)
@@ -638,7 +637,7 @@ func (s *PostgreSQLServer) handleMD5Auth(session *PostgreSQLSession) error {
 		return fmt.Errorf("MD5 response too short: %d bytes", rawLength)
 	}
 	msgLength := rawLength - 4
-	if msgLength > maxMessageSize {
+	if msgLength > maxAuthMessageSize {
 		return fmt.Errorf("MD5 response too large: %d bytes", msgLength)
 	}
 	response := make([]byte, msgLength)
